@@ -1,37 +1,15 @@
-/**
- * Streaming TTS client.
- *
- * Internally uses the local mock synth (see `synth.ts`), but exposes the same
- * shape you'd want against a real provider: an async iterator that yields
- * progress events and finally a `SynthResult`. To swap in a real backend,
- * replace the body of `streamSynthesis()` with a fetch + ReadableStream and
- * decode chunks with `decodeAudioData`.
- */
+import { synthesize } from "@/lib/tts/synth";
+import { getAudioContext } from "@/lib/tts/synth";
+import type { ProviderId, StreamProgress, StreamRequest, SynthResult } from "@/lib/tts/types";
 
-import type { Emotion, Formality, VoiceProfile } from "@/lib/voices";
-import { synthesize, type SynthResult } from "@/lib/tts/synth";
+export type { ProviderId, StreamProgress, StreamRequest, SynthResult };
 
-export type StreamProgress =
-  | { type: "queued" }
-  | { type: "analysing"; progress: number }
-  | { type: "compiling"; progress: number }
-  | { type: "rendering"; progress: number }
-  | { type: "done"; result: SynthResult }
-  | { type: "error"; error: string };
-
-export type StreamRequest = {
-  voice: VoiceProfile;
-  text: string;
-  speed: number;
-  pitch: number;
-  emotion: Emotion;
-  formality: Formality;
-  signal?: AbortSignal;
-};
-
-/** Simulated streaming so the UI behaves identically to a real API. */
-export async function* streamSynthesis(req: StreamRequest): AsyncGenerator<StreamProgress, void, void> {
+export async function* streamSynthesis(
+  req: StreamRequest,
+): AsyncGenerator<StreamProgress, void, void> {
+  const provider: ProviderId = req.provider ?? "mock";
   const { signal } = req;
+
   const wait = (ms: number) =>
     new Promise<void>((resolve, reject) => {
       const t = setTimeout(resolve, ms);
@@ -43,34 +21,94 @@ export async function* streamSynthesis(req: StreamRequest): AsyncGenerator<Strea
 
   try {
     yield { type: "queued" };
-    await wait(140);
+    await wait(120);
 
     for (let p = 0; p <= 1; p += 0.25) {
       if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
       yield { type: "analysing", progress: p };
-      await wait(80);
+      await wait(60);
     }
 
     for (let p = 0; p <= 1; p += 0.2) {
       if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
       yield { type: "compiling", progress: p };
-      await wait(60);
+      await wait(50);
     }
 
     yield { type: "rendering", progress: 0.05 };
-    const result = await synthesize({
-      voice: req.voice,
-      text: req.text,
-      speed: req.speed,
-      pitch: req.pitch,
-      emotion: req.emotion,
-      formality: req.formality,
-    });
+    let result: SynthResult;
+    if (provider === "azure") {
+      result = await synthesizeViaApi(req);
+    } else {
+      result = await synthesize({
+        voice: req.voice,
+        text: req.text,
+        speed: req.speed,
+        pitch: req.pitch,
+        emotion: req.emotion,
+        formality: req.formality,
+      });
+    }
     yield { type: "rendering", progress: 1 };
-    await wait(60);
+    await wait(40);
     yield { type: "done", result };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     yield { type: "error", error: message };
   }
+}
+
+async function synthesizeViaApi(req: StreamRequest): Promise<SynthResult> {
+  const res = await fetch("/api/v1/tts", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      text: req.text,
+      voice: req.voice.id,
+      speed: req.speed,
+      pitch: req.pitch,
+      emotion: req.emotion,
+      formality: req.formality,
+      format: "audio-48khz-192kbitrate-mono-mp3",
+    }),
+    signal: req.signal,
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    let detail = "";
+    try {
+      const parsed = JSON.parse(body) as { error?: { message?: string } };
+      detail = parsed?.error?.message ?? "";
+    } catch {
+      detail = body.slice(0, 200);
+    }
+    throw new Error(`TTS provider responded ${res.status}: ${detail || res.statusText}`);
+  }
+
+  const arrayBuf = await res.arrayBuffer();
+  const ctx = getAudioContext();
+  const buffer = await ctx.decodeAudioData(arrayBuf.slice(0));
+  const sampleRate = buffer.sampleRate;
+  const duration = buffer.duration;
+  const peaks = computePeaks(buffer, 512);
+  return { sampleRate, duration, buffer, peaks };
+}
+
+function computePeaks(buf: AudioBuffer, bins: number): Float32Array {
+  const data = buf.getChannelData(0);
+  const step = Math.max(1, Math.floor(data.length / bins));
+  const peaks = new Float32Array(bins);
+  for (let i = 0; i < bins; i++) {
+    const start = i * step;
+    const end = Math.min(data.length, start + step);
+    let max = 0;
+    for (let j = start; j < end; j++) {
+      const v = Math.abs(data[j]);
+      if (v > max) max = v;
+    }
+    peaks[i] = max;
+  }
+  return peaks;
 }

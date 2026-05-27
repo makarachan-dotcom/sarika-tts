@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import type { Emotion, Formality } from "@/lib/voices";
 import { VOICES } from "@/lib/voices";
+import type { ProviderId } from "@/lib/tts/types";
 
 export type StudioStatus = "idle" | "queued" | "analysing" | "compiling" | "rendering" | "ready" | "error";
 
@@ -26,6 +27,7 @@ type StudioState = {
   pitch: number;
   emotion: Emotion;
   formality: Formality;
+  provider: ProviderId;
   status: StudioStatus;
   progress: number;
   error: string | null;
@@ -37,6 +39,7 @@ type StudioState = {
   setPitch: (pitch: number) => void;
   setEmotion: (emotion: Emotion) => void;
   setFormality: (formality: Formality) => void;
+  setProvider: (provider: ProviderId) => void;
   setStatus: (status: StudioStatus, progress?: number) => void;
   setError: (message: string | null) => void;
   pushHistory: (item: HistoryItem) => void;
@@ -55,6 +58,7 @@ export const useStudio = create<StudioState>()(
       pitch: 0,
       emotion: "neutral",
       formality: "standard",
+      provider: "mock",
       status: "idle",
       progress: 0,
       error: null,
@@ -66,6 +70,7 @@ export const useStudio = create<StudioState>()(
       setPitch: (pitch) => set({ pitch }),
       setEmotion: (emotion) => set({ emotion }),
       setFormality: (formality) => set({ formality }),
+      setProvider: (provider) => set({ provider }),
       setStatus: (status, progress) =>
         set((s) => ({ status, progress: progress ?? s.progress, error: status === "error" ? s.error : null })),
       setError: (error) => set({ error, status: error ? "error" : "idle" }),
@@ -83,6 +88,7 @@ export const useStudio = create<StudioState>()(
         pitch: s.pitch,
         emotion: s.emotion,
         formality: s.formality,
+        provider: s.provider,
         history: s.history,
       }),
     },

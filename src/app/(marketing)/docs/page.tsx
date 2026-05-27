@@ -15,6 +15,8 @@ export default function DocsPage() {
             ["overview", "Overview"],
             ["quickstart", "Quickstart"],
             ["streaming", "Streaming API"],
+            ["api", "Public API"],
+            ["auth", "Telegram sign-in"],
             ["voices", "Voice profiles"],
             ["status", "Status"],
             ["about", "About"],
@@ -118,6 +120,93 @@ for await (const ev of streamSynthesis({
         </Reveal>
 
         <Reveal>
+          <section id="api" className="mt-12">
+            <h2 className="font-display text-2xl font-semibold text-ink-50">
+              Public API <span className="ml-2 align-middle text-xs uppercase tracking-[0.2em] text-accent-300">preview</span>
+            </h2>
+            <p className="mt-2 text-ink-300">
+              When the studio is set to the <strong>Azure</strong> engine it calls
+              <code className="mx-1 font-mono text-accent-200">/api/v1/tts</code>, which proxies
+              Microsoft Azure&apos;s neural Khmer voices behind a rate limit. The same endpoint is
+              opening to third-party use in <strong>July</strong>.
+            </p>
+
+            <h3 className="mt-6 font-display text-base font-semibold text-ink-50">POST /api/v1/tts</h3>
+            <CodeBlock
+              code={`curl https://sakira.vercel.app/api/v1/tts \\
+  -H "content-type: application/json" \\
+  -d '{
+    "text": "សូមស្វា​គមន់ តើអ្នកសុខសប្បាយ​ទេ​· Welcome.",
+    "voice": "phnom-penh-anchor",
+    "speed": 1.02,
+    "pitch": 0,
+    "emotion": "newsroom",
+    "format": "audio-48khz-192kbitrate-mono-mp3"
+  }' --output sarika.mp3`}
+            />
+
+            <h3 className="mt-6 font-display text-base font-semibold text-ink-50">Body</h3>
+            <ul className="mt-3 grid gap-2 text-sm">
+              {[
+                ["text", "required", "UTF-8 string, ≤ 4 000 chars. Khmer + Latin OK."],
+                ["voice", "optional", "Voice id (see Voice profiles). Defaults to phnom-penh-anchor."],
+                ["speed", "optional", "0.5–1.8. Defaults to 1."],
+                ["pitch", "optional", "-6 to +6 semitones. Defaults to 0."],
+                ["emotion", "optional", "neutral, warm, newsroom, intimate, energetic."],
+                ["format", "optional", "audio-48khz-192kbitrate-mono-mp3 (default), audio-24khz-160kbitrate-mono-mp3, riff-44100hz-16bit-mono-pcm."],
+              ].map(([id, req, body]) => (
+                <li key={id} className="flex gap-3">
+                  <code className="shrink-0 rounded-md border border-white/[0.06] bg-white/[0.04] px-2 py-0.5 font-mono text-[12px] text-accent-200">
+                    {id}
+                  </code>
+                  <span className="text-ink-400">[{req}]</span>
+                  <span className="text-ink-300">{body}</span>
+                </li>
+              ))}
+            </ul>
+
+            <h3 className="mt-6 font-display text-base font-semibold text-ink-50">Errors</h3>
+            <p className="mt-2 text-sm text-ink-300">
+              All errors return JSON like
+              <code className="mx-1 font-mono text-accent-200">{`{ "error": { "code": "…", "message": "…" } }`}</code>.
+            </p>
+            <ul className="mt-3 grid gap-2 text-sm">
+              {[
+                ["400", "missing_text / invalid_json / unknown_voice"],
+                ["413", "text_too_long (> 4 000 chars)"],
+                ["429", "rate_limited (sliding window, 20 req / minute / IP)."],
+                ["502", "provider_error (auth / quota at Azure)."],
+                ["503", "provider_unavailable (Azure key not configured)."],
+              ].map(([code, body]) => (
+                <li key={code} className="flex gap-3">
+                  <code className="shrink-0 rounded-md border border-white/[0.06] bg-white/[0.04] px-2 py-0.5 font-mono text-[12px] text-accent-200">
+                    {code}
+                  </code>
+                  <span className="text-ink-300">{body}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </Reveal>
+
+        <Reveal>
+          <section id="auth" className="mt-12">
+            <h2 className="font-display text-2xl font-semibold text-ink-50">Telegram sign-in</h2>
+            <p className="mt-2 text-ink-300">
+              Sarika uses Telegram&apos;s Login Widget. The flow runs entirely client-side, then posts
+              the signed payload to <code className="font-mono text-accent-200">/api/auth/telegram</code>,
+              which verifies the HMAC against your bot token and sets an HTTP-only session cookie.
+            </p>
+            <ul className="mt-3 grid gap-2 text-sm text-ink-300">
+              <li>· Identity claims (id, first_name, username, photo_url) are checked with a SHA-256 HMAC.</li>
+              <li>· The widget&apos;s <code className="font-mono text-accent-200">auth_date</code> is rejected after 24 hours.</li>
+              <li>· The session cookie is <code className="font-mono text-accent-200">httpOnly</code>, <code className="font-mono text-accent-200">sameSite=lax</code>, signed with the bot token.</li>
+              <li>· No Telegram messages are read — only login claims.</li>
+            </ul>
+          </section>
+        </Reveal>
+
+        <Reveal>
           <section id="voices" className="mt-12">
             <h2 className="font-display text-2xl font-semibold text-ink-50">Voice profiles</h2>
             <p className="mt-2 text-ink-300">
@@ -136,7 +225,11 @@ for await (const ev of streamSynthesis({
               <Pill label="Studio" status="ok" />
               <Pill label="Streaming engine" status="ok" />
               <Pill label="Voice profiles" status="ok" />
-              <Pill label="Provider plugins" status="planned" />
+              <Pill label="Mock provider" status="ok" />
+              <Pill label="Azure provider" status="ok" />
+              <Pill label="Telegram sign-in" status="ok" />
+              <Pill label="Public API (preview)" status="ok" />
+              <Pill label="Rate limiting (Upstash)" status="ok" />
             </div>
           </section>
         </Reveal>

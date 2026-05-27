@@ -22,6 +22,7 @@ import {
 import { VOICE_BY_ID, EMOTIONS, FORMALITY, type Emotion, type Formality, VOICES } from "@/lib/voices";
 import { streamSynthesis } from "@/lib/tts/client";
 import { audioBufferToWav, getAudioContext, type SynthResult } from "@/lib/tts/synth";
+import type { ProviderId } from "@/lib/tts/types";
 import { useStudio } from "@/store/studio";
 import { cn, formatDuration } from "@/lib/utils";
 
@@ -35,6 +36,7 @@ export function StudioWorkspace() {
     pitch,
     emotion,
     formality,
+    provider,
     status,
     progress,
     error,
@@ -44,6 +46,7 @@ export function StudioWorkspace() {
     setPitch,
     setEmotion,
     setFormality,
+    setProvider,
     setStatus,
     setError,
     pushHistory,
@@ -179,6 +182,7 @@ export function StudioWorkspace() {
         pitch,
         emotion,
         formality,
+        provider,
         signal: ac.signal,
       })) {
         if (ev.type === "queued") setStatus("queued", 0);
@@ -210,7 +214,7 @@ export function StudioWorkspace() {
       const msg = err instanceof Error ? err.message : String(err);
       if (msg !== "Aborted") setError(msg);
     }
-  }, [text, voice, voiceId, speed, pitch, emotion, formality, setStatus, setError, pushHistory, startPlayback, stopPlayback]);
+  }, [text, voice, voiceId, speed, pitch, emotion, formality, provider, setStatus, setError, pushHistory, startPlayback, stopPlayback]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -406,6 +410,8 @@ export function StudioWorkspace() {
             </Card>
 
             <TuningPanel
+              provider={provider}
+              onProvider={setProvider}
               speed={speed}
               pitch={pitch}
               emotion={emotion}
@@ -457,6 +463,8 @@ export function StudioWorkspace() {
         description="Adjust speed, pitch, emotion, and formality."
       >
         <TuningPanel
+          provider={provider}
+          onProvider={setProvider}
           speed={speed}
           pitch={pitch}
           emotion={emotion}
@@ -486,10 +494,12 @@ function TuningPanel({
   pitch,
   emotion,
   formality,
+  provider,
   onSpeed,
   onPitch,
   onEmotion,
   onFormality,
+  onProvider,
   className,
   compactBreakpoint,
 }: {
@@ -497,10 +507,12 @@ function TuningPanel({
   pitch: number;
   emotion: Emotion;
   formality: Formality;
+  provider: ProviderId;
   onSpeed: (v: number) => void;
   onPitch: (v: number) => void;
   onEmotion: (e: Emotion) => void;
   onFormality: (f: Formality) => void;
+  onProvider: (p: ProviderId) => void;
   className?: string;
   compactBreakpoint?: boolean;
 }) {
@@ -549,6 +561,21 @@ function TuningPanel({
           value={formality}
           onChange={onFormality}
           options={FORMALITY.map((f) => ({ value: f.id, label: f.label }))}
+        />
+      </div>
+
+      <div>
+        <div className="mb-2 flex items-center justify-between text-xs font-medium uppercase tracking-wider text-ink-300">
+          <span>Engine</span>
+          <span className="normal-case text-ink-400">{provider === "azure" ? "Azure Neural" : "In-browser mock"}</span>
+        </div>
+        <SegmentedControl
+          value={provider}
+          onChange={onProvider}
+          options={[
+            { value: "mock", label: "Mock", hint: "Local Web Audio formant synth — zero network, deterministic." },
+            { value: "azure", label: "Azure", hint: "Calls /api/v1/tts with Azure km-KH neural voices." },
+          ]}
         />
       </div>
     </Card>
