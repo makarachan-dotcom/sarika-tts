@@ -1,6 +1,6 @@
 # Sarika TTS
 
-A premium, production-grade web interface for a Khmer-first Text-to-Speech platform — inspired by [Sarika](https://sarika.gov.kh). Built as a front-end showcase: every voice you hear is generated in your browser by a Web Audio mock engine, so the app runs entirely offline with zero backend.
+A premium, production-grade web interface for a Khmer-first Text-to-Speech platform — inspired by [Sarika](https://sarika.gov.kh). Ships with two engines side-by-side: a self-contained in-browser **mock** engine (Web Audio formant synth) and a real **Azure Neural** provider behind a rate-limited public API (`/api/v1/tts`).
 
 > **Why this exists.** Most TTS dashboards feel like research demos bolted to a textarea. Sarika TTS treats voice synthesis as a studio product — calm, precise, and unmistakably premium.
 
@@ -11,6 +11,9 @@ A premium, production-grade web interface for a Khmer-first Text-to-Speech platf
 - **Cinematic motion** — scroll-driven reveals, animated SVG icons, pulsing audio cores, shimmer skeletons. All transforms, all 60 fps.
 - **Responsive by design** — fluid desktop dashboard collapses into a thumb-optimized mobile experience with bottom sheets and gesture-friendly controls.
 - **Mock TTS engine** — deterministic, voice-specific synthesis (vowel formants, glottal pulses, noise sources, vibrato) so the UI flows exactly as it would against a real streaming API.
+- **Azure Neural provider** — swap the studio engine toggle to **Azure** to call `km-KH-PisethNeural` / `km-KH-SreymomNeural` via `/api/v1/tts`.
+- **Public API** — `/api/v1/tts` accepts JSON, returns 48 kHz MP3 or 44.1 kHz PCM, rate-limited via Upstash (with an in-memory fallback).
+- **Telegram sign-in** — [Telegram Login Widget](https://core.telegram.org/widgets/login) backed by HMAC verification + an HTTP-only session cookie.
 
 ## Stack
 
@@ -20,12 +23,16 @@ A premium, production-grade web interface for a Khmer-first Text-to-Speech platf
 | Styling      | **Tailwind CSS** with a custom design system   |
 | Motion       | **Framer Motion** with custom cubic-bezier easings |
 | State        | **Zustand** (studio state, persisted history)  |
-| Audio        | **Web Audio API** mock synthesis engine        |
+| Audio        | **Web Audio API** mock synthesis + **Azure Speech** REST proxy |
+| Auth         | **Telegram Login Widget** (HMAC-verified)      |
+| Rate-limit   | **Upstash Redis** (with in-memory fallback)    |
+| Runtime      | **Node.js 22** (Maintenance LTS)               |
 
 ## Local development
 
 ```bash
 pnpm install
+cp .env.example .env.local   # fill in TELEGRAM_BOT_TOKEN, AZURE_SPEECH_KEY, etc.
 pnpm dev
 # open http://localhost:3000
 ```
